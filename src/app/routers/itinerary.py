@@ -1,4 +1,5 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, status
 from fastapi.responses import Response
@@ -11,6 +12,7 @@ from app.core.dependencies import (
     get_trip_context,
 )
 from app.models.destination import Destination
+from app.models.member import TripMember
 from app.schemas.itinerary import (
     Approval,
     ApprovalInput,
@@ -24,6 +26,7 @@ from app.schemas.itinerary import (
     TripContext,
 )
 from app.services import itinerary as itinerary_service
+from app.services.ai_request_limit import AIRequestLimitExceeded
 from app.services.itinerary import ItineraryConflictError, ItineraryInvalidError
 from app.services.openai_itinerary import OpenAIItineraryProvider
 from app.services.places import fetch_photo, resolve_activity_place, resolve_destination
@@ -166,8 +169,17 @@ def create_revision(
 ) -> dict:
     try:
         effective_context = context.model_copy(update={"trip_id": trip_id})
+        member = db.get(TripMember, UUID(current_member_id)) if provider is not None else None
+        if provider is not None and member is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail="Trip member not found"
+            )
         revision = itinerary_service.request_revision(
-            db, effective_context, current_member_id, revision_input
+            db,
+            effective_context,
+            current_member_id,
+            revision_input,
+            quota_user_id=member.user_id if member is not None else None,
         )
         background_tasks.add_task(
             itinerary_service.run_revision_background,
@@ -181,6 +193,12 @@ def create_revision(
         raise conflict_response(error) from error
     except ItineraryInvalidError as error:
         raise invalid_response(error) from error
+    except AIRequestLimitExceeded as error:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="AI request limit reached",
+            headers={"Retry-After": str(error.retry_after)},
+        ) from error
 
 
 @router.patch("/itinerary/items/{item_id}/position", response_model=Itinerary)
