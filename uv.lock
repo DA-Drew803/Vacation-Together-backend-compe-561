@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 
 [[package]]
@@ -1490,6 +1490,19 @@ wheels = [
 ]
 
 [[package]]
+name = "resend"
+version = "2.57.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "requests" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ff/39/052e3123c7ad93fb194cfcac4f73969e961c4abacab9dde46154f01a033f/resend-2.57.0.tar.gz", hash = "sha256:3f12ca69a80f5e3d8fd85f7c994aa260aa2430587cbe9a60d61f0301d679954b", size = 89475, upload-time = "2026-12-07T16:46:57.227Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/62/65/a086d9fee08ba5d46723e597ed5e7cf9f327554c7d751693d4d708f648d5/resend-2.57.0-py3-none-any.whl", hash = "sha256:4a9eab57f19bf2929f52e0285a7a67e5b670ecff2fc9aa64d1bfacb23ab7b88d", size = 130295, upload-time = "2026-12-07T16:46:55.816Z" },
+]
+
+[[package]]
 name = "rsa"
 version = "4.9.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1781,6 +1794,7 @@ dependencies = [
     { name = "python-dotenv" },
     { name = "python-jose", extra = ["cryptography"] },
     { name = "python-multipart" },
+    { name = "resend" },
     { name = "sqlalchemy" },
     { name = "sqlmodel" },
     { name = "uvicorn" },
@@ -1808,6 +1822,7 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "python-jose", extras = ["cryptography"], specifier = ">=3.5.0" },
     { name = "python-multipart", specifier = ">=0.0.32" },
+    { name = "resend", specifier = ">=2.57.0" },
     { name = "sqlalchemy", specifier = ">=2.1.4" },
     { name = "sqlmodel", specifier = ">=0.0.48" },
     { name = "uvicorn", specifier = ">=0.54.0" },

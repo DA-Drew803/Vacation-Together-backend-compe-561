@@ -12,6 +12,7 @@ from app.main import app
 from app.schemas.itinerary import ItineraryDraft, ItineraryItemInput
 from app.services import ai_request_limit
 from app.services import destination as destination_service
+from app.services import email as email_service
 
 
 class StubItineraryProvider:
@@ -128,10 +129,52 @@ def submit_inputs(client: TestClient, trip_id: str, token: str, budget: int) -> 
     assert preferences.status_code == 200, preferences.text
 
 
+def test_invitation_still_created_when_email_delivery_fails(
+    mvp_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fail_email(*args, **kwargs) -> None:
+        raise email_service.EmailDeliveryError("Unable to send invitation email")
+
+    monkeypatch.setattr(
+        email_service,
+        "send_invitation_email",
+        fail_email,
+    )
+
+    register(mvp_client, "owner@example.com", "Owner")
+    owner_token = login(mvp_client, "owner@example.com")
+
+    created = mvp_client.post(
+        "/api/trips",
+        headers=auth_header(owner_token),
+        json={"name": "Email Failure Test"},
+    )
+    assert created.status_code == 201, created.text
+    trip_id = created.json()["id"]
+
+    invitation = mvp_client.post(
+        f"/api/trips/{trip_id}/invitations",
+        headers=auth_header(owner_token),
+        json={"invitee_email": "member@example.com"},
+    )
+
+    assert invitation.status_code == 201, invitation.text
+    assert invitation.json()["token"]
+    assert invitation.json()["email_sent"] is False
+
+
 def test_complete_nine_stage_mvp_workflow(
     mvp_client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(ai_request_limit, "COOLDOWN_SECONDS", 0)
+    sent_emails: list[tuple[str, str]] = []
+
+    monkeypatch.setattr(
+        email_service,
+        "send_invitation_email",
+        lambda invitee_email, invite_url: sent_emails.append((invitee_email, invite_url)),
+    )
     register(mvp_client, "owner@example.com", "Owner")
     owner_token = login(mvp_client, "owner@example.com")
     created = mvp_client.post(
@@ -147,6 +190,13 @@ def test_complete_nine_stage_mvp_workflow(
     )
     assert invitation.status_code == 201, invitation.text
     invitation_token = invitation.json()["token"]
+    assert invitation.json()["email_sent"] is True
+    assert sent_emails == [
+        (
+            "member@example.com",
+            f"http://localhost:3000/invitations/{invitation_token}",
+        )
+    ]
 
     register(mvp_client, "member@example.com", "Member")
     member_token = login(mvp_client, "member@example.com")

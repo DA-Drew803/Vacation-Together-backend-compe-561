@@ -18,6 +18,7 @@ from app.schemas.invitation import (
     InvitationUpdate,
 )
 from app.schemas.member import TripMemberResponse
+from app.services import email as email_service
 from app.services import invitation as invitation_service
 from app.services import member as member_service
 
@@ -42,8 +43,27 @@ def create_invitation(
         inviter_id=current_user.id,
         invitee_email=invitation_data.invitee_email,
     )
+
+    invite_url = email_service.build_invitation_url(raw_token)
+
+    try:
+        email_service.send_invitation_email(
+            invitee_email=invitation.invitee_email,
+            invite_url=invite_url,
+        )
+        email_sent = True
+    except (
+        email_service.EmailConfigurationError,
+        email_service.EmailDeliveryError,
+    ):
+        email_sent = False
+
     response = InvitationResponse.model_validate(invitation)
-    return InvitationCreateResponse(**response.model_dump(), token=raw_token)
+    return InvitationCreateResponse(
+        **response.model_dump(),
+        token=raw_token,
+        email_sent=email_sent,
+    )
 
 
 @router.get(

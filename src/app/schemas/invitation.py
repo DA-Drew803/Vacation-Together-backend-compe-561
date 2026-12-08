@@ -26,3 +26,4 @@ class InvitationResponse(BaseModel):
 
 class InvitationCreateResponse(InvitationResponse):
     token: str
+    email_sent: bool
