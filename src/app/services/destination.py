@@ -106,6 +106,23 @@ def get_candidates_for_trip(
     return list(db.scalars(statement).all())
 
 
+def get_frozen_candidates_for_trip(
+    db: Session,
+    trip_id: str | uuid.UUID,
+) -> list[DestinationCandidate]:
+    """Return only the candidates captured when voting started."""
+    trip_uuid = parse_uuid(trip_id, "trip_id")
+    state = db.scalar(
+        select(DestinationVotingState).where(DestinationVotingState.trip_id == trip_uuid)
+    )
+    candidates = get_candidates_for_trip(db, trip_uuid)
+    if state is None:
+        return candidates
+
+    frozen_ids = set(state.frozen_candidate_ids)
+    return [candidate for candidate in candidates if str(candidate.id) in frozen_ids]
+
+
 def serialize_candidate(candidate: DestinationCandidate) -> dict:
     return {
         "id": candidate.id,
