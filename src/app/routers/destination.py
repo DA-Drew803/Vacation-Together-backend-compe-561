@@ -103,7 +103,7 @@ def read_destination_candidates(
     current_member: Annotated[TripMember, Depends(get_current_trip_member)],
 ) -> list[dict]:
     try:
-        candidates = destination_service.get_candidates_for_trip(
+        candidates = destination_service.get_frozen_candidates_for_trip(
             db,
             trip_id,
         )

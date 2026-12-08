@@ -4,14 +4,14 @@ from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base, get_db
 from app.core.dependencies import get_current_trip_member
 from app.main import app
-from app.models.destination import Destination
+from app.models.destination import Destination, DestinationVotingState
 from app.models.member import TripMember
 from app.models.trip import Trip
 from app.services import destination as destination_service
@@ -82,6 +82,27 @@ def test_get_candidates_for_trip(db: Session) -> None:
 
     assert len(candidates) == 1
     assert candidates[0].destination.name == "Tokyo"
+
+
+def test_get_frozen_candidates_for_trip_hides_candidates_outside_ballot(db: Session) -> None:
+    trip_id = uuid.uuid4()
+    member_id = uuid.uuid4()
+    frozen = create_candidate(db, trip_id, "Tokyo", 0.91, "Good match", 950, "USD")
+    extra = create_candidate(db, trip_id, "Paris", 0.88, "Another match", 900, "USD")
+    add_trip(db, trip_id)
+    start_voting(db, trip_id, [member_id])
+
+    state = db.scalar(
+        select(DestinationVotingState).where(DestinationVotingState.trip_id == trip_id)
+    )
+    assert state is not None
+    state.frozen_candidate_ids = [str(frozen.id)]
+    db.commit()
+
+    candidates = destination_service.get_frozen_candidates_for_trip(db, trip_id)
+
+    assert [candidate.id for candidate in candidates] == [frozen.id]
+    assert extra.id not in [candidate.id for candidate in candidates]
 
 
 def test_create_candidate_reuses_destination(db: Session) -> None:

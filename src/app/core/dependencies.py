@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, HTTPException, Path, status
+from fastapi import Depends, HTTPException, Path, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -12,14 +12,27 @@ from app.schemas.itinerary import TripContext
 from app.services import itinerary as itinerary_service
 from app.services import member as member_service
 from app.services import user as user_service
-from app.services.openai_itinerary import ItineraryProviderError, OpenAIItineraryProvider
+from app.services.openai_itinerary import (
+    ItineraryProviderError,
+    OpenAIItineraryProvider,
+)
 
 
 def get_current_user(
-    token: Annotated[str, Depends(oauth2_scheme)],
+    request: Request,
+    token: Annotated[str | None, Depends(oauth2_scheme)],
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
-    user_id_text = decode_access_token(token)
+    access_token = request.cookies.get("access_token") or token
+
+    if not access_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    user_id_text = decode_access_token(access_token)
 
     try:
         user_id = UUID(user_id_text)
@@ -30,7 +43,11 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         ) from error
 
-    user = user_service.get_user_by_id(db=db, user_id=user_id)
+    user = user_service.get_user_by_id(
+        db=db,
+        user_id=user_id,
+    )
+
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -73,10 +90,17 @@ def get_trip_context(
     db: Annotated[Session, Depends(get_db)],
 ) -> TripContext:
     del membership
+
     try:
         return itinerary_service.build_trip_context(db, trip_id)
-    except (itinerary_service.ItineraryConflictError, member_service.MemberConflictError) as error:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except (
+        itinerary_service.ItineraryConflictError,
+        member_service.MemberConflictError,
+    ) as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        ) from error
 
 
 def get_itinerary_provider() -> OpenAIItineraryProvider | None:
