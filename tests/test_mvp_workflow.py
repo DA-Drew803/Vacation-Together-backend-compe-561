@@ -10,6 +10,7 @@ from app.core.database import Base, get_db
 from app.core.dependencies import get_itinerary_provider
 from app.main import app
 from app.schemas.itinerary import ItineraryDraft, ItineraryItemInput
+from app.services import ai_request_limit
 from app.services import destination as destination_service
 
 
@@ -127,7 +128,10 @@ def submit_inputs(client: TestClient, trip_id: str, token: str, budget: int) -> 
     assert preferences.status_code == 200, preferences.text
 
 
-def test_complete_nine_stage_mvp_workflow(mvp_client: TestClient) -> None:
+def test_complete_nine_stage_mvp_workflow(
+    mvp_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ai_request_limit, "COOLDOWN_SECONDS", 0)
     register(mvp_client, "owner@example.com", "Owner")
     owner_token = login(mvp_client, "owner@example.com")
     created = mvp_client.post(

@@ -16,6 +16,7 @@ from app.models.destination import (
 )
 from app.models.trip import Trip
 from app.services import member as member_service
+from app.services.ai_request_limit import reserve_ai_request
 from app.services.openai_itinerary import ItineraryProviderError
 from app.services.places import resolve_destination
 from app.services.weather import fetch_weather_snapshot
@@ -500,6 +501,8 @@ def close_voting(
     trip_id: str | uuid.UUID,
     closing_member_id: str | uuid.UUID,
     selected_candidate_id: str | uuid.UUID | None = None,
+    *,
+    quota_user_id: uuid.UUID | None = None,
 ) -> DestinationVotingState:
     trip_uuid = parse_uuid(trip_id, "trip_id")
     member_uuid = parse_uuid(closing_member_id, "trip_member_id")
@@ -580,6 +583,8 @@ def close_voting(
     trip.voting_closed_at = state.closed_at
     if trip.state in {"PLANNING", "VOTING"}:
         trip.state = "CLOSED"
+    if quota_user_id is not None:
+        reserve_ai_request(db, quota_user_id)
     db.commit()
     db.refresh(state)
     return state

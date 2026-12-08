@@ -1,4 +1,5 @@
 from app.core.database import Base
+from app.models.ai_request_limit import AIRequestLimit
 from app.models.destination import (
     Destination,
     DestinationCandidate,
@@ -17,6 +18,7 @@ from app.models.trip import Trip
 from app.models.user import User
 
 __all__ = [
+    "AIRequestLimit",
     "Base",
     "Destination",
     "DestinationCandidate",

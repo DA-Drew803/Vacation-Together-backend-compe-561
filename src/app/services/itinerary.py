@@ -36,6 +36,7 @@ from app.schemas.itinerary import (
     WeatherDay,
 )
 from app.services import member as member_service
+from app.services.ai_request_limit import reserve_ai_request
 from app.services.openai_itinerary import (
     ItineraryProviderError,
     ItineraryProviderTimeoutError,
@@ -369,6 +370,8 @@ def request_revision(
     context: TripContext,
     current_member_id: str,
     revision_input: RevisionInput,
+    *,
+    quota_user_id: UUID | None = None,
 ) -> ItineraryRevision:
     instruction = revision_input.instruction.strip()
     if not instruction:
@@ -394,6 +397,9 @@ def request_revision(
     )
     if active_revision is not None:
         raise ItineraryConflictError("A revision is already running")
+
+    if quota_user_id is not None:
+        reserve_ai_request(db, quota_user_id)
 
     revision = ItineraryRevision(
         itinerary_id=itinerary.id,

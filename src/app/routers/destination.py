@@ -22,6 +22,7 @@ from app.schemas.destination import (
 from app.services import destination as destination_service
 from app.services import itinerary as itinerary_service
 from app.services import member as member_service
+from app.services.ai_request_limit import AIRequestLimitExceeded, reserve_ai_request
 from app.services.destination import (
     DestinationInvalidError,
     start_voting,
@@ -84,6 +85,14 @@ def invalid_response(error: DestinationInvalidError) -> HTTPException:
     )
 
 
+def ai_limit_response(error: AIRequestLimitExceeded) -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail="AI request limit reached",
+        headers={"Retry-After": str(error.retry_after)},
+    )
+
+
 @router.get(
     "/destination_candidates",
     response_model=list[CandidateResponse],
@@ -118,14 +127,18 @@ def generate_destination_candidates(
     current_member: Annotated[TripMember, Depends(get_current_trip_member)],
     provider: Annotated[OpenAIItineraryProvider | None, Depends(get_itinerary_provider)],
 ) -> list[dict]:
-    del current_member
     try:
+        if provider is not None:
+            reserve_ai_request(db, current_member.user_id)
+            db.commit()
         candidates = destination_service.generate_candidates(db, trip_id, provider)
         return [
             destination_service.serialize_candidate_contract(candidate) for candidate in candidates
         ]
     except (DestinationInvalidError, member_service.MemberConflictError) as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except AIRequestLimitExceeded as error:
+        raise ai_limit_response(error) from error
 
 
 @router.get(
@@ -225,7 +238,9 @@ def finish_voting(
 ) -> dict:
     try:
         del request
-        state = _close_voting_and_trigger_itinerary(db, trip_id, current_member.id, provider)
+        state = _close_voting_and_trigger_itinerary(
+            db, trip_id, current_member.id, current_member.user_id, provider
+        )
         return {
             "trip_id": state.trip_id,
             "status": state.status,
@@ -233,6 +248,8 @@ def finish_voting(
         }
     except DestinationInvalidError as error:
         raise invalid_response(error) from error
+    except AIRequestLimitExceeded as error:
+        raise ai_limit_response(error) from error
 
 
 @router.post("/votes/close", response_model=VotingProgress)
@@ -243,20 +260,27 @@ def close_votes(
     provider: Annotated[OpenAIItineraryProvider | None, Depends(get_itinerary_provider)],
 ) -> dict:
     try:
-        _close_voting_and_trigger_itinerary(db, trip_id, current_member.id, provider)
+        _close_voting_and_trigger_itinerary(
+            db, trip_id, current_member.id, current_member.user_id, provider
+        )
         return destination_service.get_voting_progress(db, trip_id)
     except DestinationInvalidError as error:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
+    except AIRequestLimitExceeded as error:
+        raise ai_limit_response(error) from error
 
 
 def _close_voting_and_trigger_itinerary(
     db: Session,
     trip_id: uuid.UUID,
     member_id: uuid.UUID,
+    user_id: uuid.UUID,
     provider: OpenAIItineraryProvider | None,
 ):
     """Commit voting before best-effort initial itinerary generation."""
-    state = destination_service.close_voting(db, trip_id, member_id)
+    state = destination_service.close_voting(
+        db, trip_id, member_id, quota_user_id=user_id if provider is not None else None
+    )
     if provider is None:
         return state
 
