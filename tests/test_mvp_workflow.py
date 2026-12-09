@@ -95,7 +95,10 @@ def register(client: TestClient, email: str, name: str) -> str:
         json={"email": email, "display_name": name, "password": "password123"},
     )
     assert response.status_code == 201, response.text
-    return response.json()["access_token"]
+
+    access_token = response.cookies.get("access_token")
+    assert access_token is not None
+    return access_token
 
 
 def login(client: TestClient, email: str) -> str:
@@ -104,7 +107,10 @@ def login(client: TestClient, email: str) -> str:
         json={"email": email, "password": "password123"},
     )
     assert response.status_code == 200, response.text
-    return response.json()["access_token"]
+
+    access_token = response.cookies.get("access_token")
+    assert access_token is not None
+    return access_token
 
 
 def submit_inputs(client: TestClient, trip_id: str, token: str, budget: int) -> None:
@@ -200,6 +206,9 @@ def test_complete_nine_stage_mvp_workflow(
 
     register(mvp_client, "member@example.com", "Member")
     member_token = login(mvp_client, "member@example.com")
+
+    mvp_client.cookies.clear()
+
     joined = mvp_client.post(
         f"/api/invitations/{invitation_token}/accept",
         headers=auth_header(member_token),
