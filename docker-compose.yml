@@ -11,6 +11,7 @@ services:
       OPENAI_MODEL: ${OPENAI_MODEL}
       OPENAI_TIMEOUT_SECONDS: ${OPENAI_TIMEOUT_SECONDS}
       RESEND_API_KEY: ${RESEND_API_KEY}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL}
     depends_on:
       db:
         condition: service_healthy

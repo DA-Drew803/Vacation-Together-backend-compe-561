@@ -28,12 +28,16 @@ def send_invitation_email(
     if not api_key:
         raise EmailConfigurationError("RESEND_API_KEY is not configured")
 
+    sender = os.getenv("RESEND_FROM_EMAIL", "").strip() or (
+        "Vacation Together <onboarding@resend.dev>"
+    )
+
     resend.api_key = api_key
 
     try:
         resend.Emails.send(
             {
-                "from": "Vacation Together <onboarding@resend.dev>",
+                "from": sender,
                 "to": [invitee_email],
                 "subject": "You're invited to Vacation Together",
                 "html": (
