@@ -65,6 +65,7 @@ OPENAI_API_KEY=
 OPENAI_MODEL=
 OPENAI_TIMEOUT_SECONDS=
 GOOGLE_PLACES_API_KEY=
+RESEND_API_KEY=
 ```
 
 Set `FRONTEND_ORIGINS` to the comma-separated frontend origins allowed by CORS, for example
@@ -91,21 +92,21 @@ Open:
 http://localhost:8000/docs
 ```
 
-## Run With Docker
+## Run the Full App With Docker
 
-Make sure Docker Desktop is running, then:
+Keep this backend repository and `Vacation-Together-frontend-compe-561` in the same parent
+directory. Copy `.env.example` to `.env`, fill in the database password and JWT secret, and
+start Docker Desktop. Then run this command from the backend directory:
 
 ```bash
 docker compose up --build
 ```
 
-The API is exposed on `localhost:8000`. PostgreSQL is available to local tools at `localhost:5432` and to the API container at `db:5432`.
-
-Open:
-
-```text
-http://localhost:8000/docs
-```
+Open the frontend at `http://localhost:3000` and the API docs at `http://localhost:8000/docs`.
+PostgreSQL is available to local tools at `localhost:5433` and to the API container at `db:5432`.
+The API container receives `OPENAI_API_KEY`, `GOOGLE_PLACES_API_KEY`, and `RESEND_API_KEY` from
+the backend `.env` file. `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` is optional and is embedded in the
+frontend image during the build. Rebuild the frontend after changing either `NEXT_PUBLIC_` value.
 
 Stop containers:
 
@@ -122,7 +123,7 @@ uv run pytest
 Run tests against Docker PostgreSQL:
 
 ```bash
-TEST_DATABASE_URL=postgresql+psycopg://vacation_user:vacation_password@localhost:5432/vacation_together_test uv run pytest
+TEST_DATABASE_URL=postgresql+psycopg://vacation_user:vacation_password@localhost:5433/vacation_together_test uv run pytest
 ```
 
 With coverage:
